@@ -1,0 +1,38 @@
+name: PTS media worker
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: PTS job identifier
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: pts-job-${{ inputs.job_id }}
+  cancel-in-progress: false
+jobs:
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      PTS_WORKER_REPO: ${{ vars.PTS_WORKER_REPO }}
+      PTS_WORKER_COMMIT: ${{ vars.PTS_WORKER_COMMIT }}
+      PTS_WORKER_TOKEN: ${{ secrets.PTS_WORKER_TOKEN }}
+      PTS_CALLBACK_URL: ${{ vars.PTS_CALLBACK_URL }}
+      PTS_JOB_ID: ${{ inputs.job_id }}
+    steps:
+      - name: Build worker
+        run: |
+          set -euo pipefail
+          test -n "$PTS_WORKER_REPO"
+          test -n "$PTS_WORKER_COMMIT"
+          git clone --filter=blob:none --no-checkout "https://github.com/${PTS_WORKER_REPO}.git" "$RUNNER_TEMP/worker"
+          cd "$RUNNER_TEMP/worker"
+          git fetch --depth=1 origin "$PTS_WORKER_COMMIT"
+          git checkout --detach FETCH_HEAD
+          go build -trimpath -o "$RUNNER_TEMP/pts-worker" ./cmd/pts-worker
+      - name: Run job
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/pts-worker"
